@@ -2,13 +2,15 @@ import dns from 'node:dns';
 import { createInterface } from 'node:readline';
 import pkg from '../../../package.json';
 import { ClaudeAdapter } from '../../agent/claude/adapter';
+import { InteractiveAdapter } from '../../agent/claude-interactive/adapter';
 import { startChannel, type BridgeChannel } from '../../bot/channel';
 import { runRegistrationWizard } from '../../bot/wizard';
+import type { AgentAdapter } from '../../agent/types';
 import type { Controls } from '../../commands';
 import { setSecret } from '../../config/keystore';
 import { paths } from '../../config/paths';
 import type { AppConfig } from '../../config/schema';
-import { isComplete, secretKeyForApp } from '../../config/schema';
+import { getEngine, isComplete, secretKeyForApp } from '../../config/schema';
 import {
   buildEncryptedAccountConfig,
   ensureSecretsGetterWrapper,
@@ -76,12 +78,21 @@ export async function runStart(opts: StartOptions): Promise<void> {
 
   await preFlightChecks({ skipCheckLarkCli: opts.skipCheckLarkCli });
 
-  const agent = new ClaudeAdapter();
+  const engine = getEngine(cfg);
+  const agent: AgentAdapter =
+    engine === 'interactive' ? new InteractiveAdapter() : new ClaudeAdapter();
   if (!(await agent.isAvailable())) {
-    console.error('✗ 未找到 claude CLI。请先安装 Claude Code：');
-    console.error('  https://docs.anthropic.com/en/docs/claude-code/quickstart');
+    if (engine === 'interactive') {
+      console.error('✗ 未找到 claude CLI 或 tmux。interactive 模式需要二者都装好:');
+      console.error('  claude: https://docs.anthropic.com/en/docs/claude-code/quickstart');
+      console.error('  tmux:   apt install tmux  /  brew install tmux');
+    } else {
+      console.error('✗ 未找到 claude CLI。请先安装 Claude Code:');
+      console.error('  https://docs.anthropic.com/en/docs/claude-code/quickstart');
+    }
     process.exit(1);
   }
+  console.log(`✓ agent: ${agent.displayName} (${agent.id})`);
 
   const sessions = new SessionStore();
   await sessions.load();
@@ -240,7 +251,7 @@ async function resolveConflict(
 
   if (!process.stdin.isTTY) {
     console.warn(
-      '⚠️  当前不是交互式启动,已自动取消。如需替换,先用 `kill <bot id>` 关掉旧的。\n',
+      '⚠️  当前不是交互式启动,已自动取消。如需替换,先用 `lark-channel-bridge stop <bot id>` 关掉旧的。\n',
     );
     return false;
   }

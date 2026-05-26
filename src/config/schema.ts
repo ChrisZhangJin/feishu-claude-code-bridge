@@ -141,6 +141,14 @@ export interface AppPreferences {
    * Range 100-30000; out-of-range values fall back to default.
    */
   agentStopGraceMs?: number;
+  /**
+   * Which claude execution mode the bridge drives. Default `'p'` keeps the
+   * historical behavior (`claude -p` + stream-json). Set `'interactive'`
+   * to spawn `claude` in its TUI under tmux and tail the JSONL transcript
+   * — necessary after 2026-06-15 to bill against the normal subscription
+   * quota instead of the new Agent SDK credit pool. Requires `tmux` on PATH.
+   */
+  engine?: 'p' | 'interactive';
 }
 
 /**
@@ -239,6 +247,16 @@ export function getAgentStopGraceMs(cfg: AppConfig): number {
   const raw = cfg.preferences?.agentStopGraceMs;
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return 5000;
   return Math.min(30_000, Math.max(100, Math.floor(raw)));
+}
+
+/**
+ * Which claude execution mode to drive. Default `'p'` (historical behavior).
+ * `'interactive'` spawns claude under tmux and tails the JSONL transcript —
+ * needed post-2026-06-15 to keep billing on the subscription quota instead
+ * of the Agent SDK credit pool.
+ */
+export function getEngine(cfg: AppConfig): 'p' | 'interactive' {
+  return cfg.preferences?.engine === 'interactive' ? 'interactive' : 'p';
 }
 
 /** True when `senderId` may interact with the bot. Empty list = allow all. */
